@@ -1,0 +1,14 @@
+{
+  "name": "Stone Dark",
+  "colors": {
+    "light": false,
+    "page": "#1C1C1C",
+    "page_elevated": "#222222",
+    "card": "#2A2A2A",
+    "component": "#2A2A2A",
+    "border": "#FFFFFF1A",
+    "text": "#DCDCDC",
+    "text_secondary": "#8A8A8A",
+    "accent": "#8F8F8F"
+  }
+}

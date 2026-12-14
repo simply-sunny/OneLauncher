@@ -1,0 +1,14 @@
+{
+  "name": "OLED Light",
+  "colors": {
+    "light": true,
+    "page": "#FFFFFF",
+    "page_elevated": "#F7F7F9",
+    "card": "#F1F2F5",
+    "component": "#ECEDF1",
+    "border": "#0000001A",
+    "text": "#000000",
+    "text_secondary": "#5A5E68",
+    "accent": "#2B4BFF"
+  }
+}

@@ -1,6 +1,5 @@
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -22,7 +21,20 @@ const PIXEL_BOOST_MAX: f32 = 2.5;
 const PIXEL_BOOST_END: f32 = 17.;
 const PIXEL_BOOST_RANGE: f32 = 8.;
 
-const BUILTIN_THEMES: [&str; 4] = ["dark", "light", "minecraft-dark", "minecraft-light"];
+const BUILTIN_THEMES: &[&str] = &[
+    "dark",
+    "light",
+    "oled-dark",
+    "oled-light",
+    "stone-dark",
+    "stone-light",
+    "iron-dark",
+    "iron-light",
+    "emerald-dark",
+    "emerald-light",
+    "amethyst-dark",
+    "amethyst-light",
+];
 
 thread_local! {
     static THEMES: RefCell<Vec<Rc<Theme>>> =
@@ -35,33 +47,72 @@ pub struct Theme {
     #[serde(skip)]
     pub id: String,
     pub name: String,
-    #[serde(default = "default_radius_scale")]
-    pub radius_scale: f32,
-    #[serde(default = "default_font")]
-    pub font: String,
-    #[serde(default = "default_mono_font")]
-    pub mono_font: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pixel_font_size: Option<f32>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub pixel_icons: bool,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub font_files: BTreeMap<String, Vec<PathBuf>>,
     pub colors: Palette,
     #[serde(skip)]
     dir: Option<PathBuf>,
 }
 
-fn default_radius_scale() -> f32 {
-    1.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Style {
+    PolyGlass,
+    Minecraft,
 }
 
-fn default_font() -> String {
-    DEFAULT_FONT.to_string()
-}
+impl Style {
+    pub const ALL: [Style; 2] = [Style::PolyGlass, Style::Minecraft];
 
-fn default_mono_font() -> String {
-    MONO_FONT.to_string()
+    pub fn from_id(id: &str) -> Self {
+        match id {
+            "minecraft" => Style::Minecraft,
+            _ => Style::PolyGlass,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Style::PolyGlass => "polyglass",
+            Style::Minecraft => "minecraft",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Style::PolyGlass => "PolyGlass",
+            Style::Minecraft => "Minecraft",
+        }
+    }
+
+    pub fn pixel(self) -> bool {
+        self == Style::Minecraft
+    }
+
+    pub fn font(self) -> &'static str {
+        if self.pixel() {
+            MINECRAFT_FONT
+        } else {
+            DEFAULT_FONT
+        }
+    }
+
+    pub fn mono_font(self) -> &'static str {
+        if self.pixel() {
+            MINECRAFT_FONT
+        } else {
+            MONO_FONT
+        }
+    }
+
+    pub fn radius_scale(self) -> f32 {
+        if self.pixel() { 0. } else { 1. }
+    }
+
+    pub fn text_size(self, size: f32) -> f32 {
+        if !self.pixel() {
+            return size;
+        }
+        let t = ((PIXEL_BOOST_END - size) / PIXEL_BOOST_RANGE).clamp(0., 1.);
+        size + PIXEL_BOOST_MAX * t * t
+    }
 }
 
 impl Theme {
@@ -135,7 +186,8 @@ pub fn is_known(id: &str) -> bool {
 
 pub fn resolve_theme(id: &str) -> Rc<Theme> {
     let id = match id {
-        "amoled" | "grey" => "dark",
+        "amoled" => "oled-dark",
+        "grey" => "dark",
         "white" => "light",
         id => id,
     };
@@ -318,28 +370,6 @@ fn reload() {
     colors::refresh_active();
 }
 
-pub fn pixel_font_size_of(family: &str) -> Option<f32> {
-    themes()
-        .iter()
-        .filter(|theme| theme.font == family)
-        .find_map(|theme| theme.pixel_font_size)
-}
-
-pub fn font_families() -> Vec<String> {
-    let mut families: Vec<String> = [DEFAULT_FONT, MONO_FONT, MINECRAFT_FONT]
-        .into_iter()
-        .map(str::to_string)
-        .chain(
-            themes()
-                .iter()
-                .flat_map(|theme| theme.font_files.keys().cloned().collect::<Vec<_>>()),
-        )
-        .collect();
-    families.sort();
-    families.dedup();
-    families
-}
-
 fn parse_theme(id: &str, json: &[u8], dir: Option<&Path>) -> Option<Theme> {
     let mut theme = serde_json::from_slice::<Theme>(json)
         .inspect_err(|err| tracing::error!("Failed to load theme '{id}': {err}"))
@@ -411,7 +441,7 @@ fn fill_missing_variants(themes: &mut Vec<Theme>) {
     }
 }
 
-/// The first built-in palette for the light or dark side (PolyGlass)
+/// The first built-in palette for the light or dark side (Poly Blue)
 fn builtin_colors<'a>(mut themes: impl Iterator<Item = &'a Theme>, light: bool) -> Palette {
     themes
         .find(|theme| theme.is_builtin() && theme.colors.light == light)
@@ -419,7 +449,6 @@ fn builtin_colors<'a>(mut themes: impl Iterator<Item = &'a Theme>, light: bool) 
         .colors
 }
 
-/// The other variant of `theme`: its fonts and corners with the `base` colors
 fn derived_variant(theme: &Theme, base: Palette, taken: impl Fn(&str) -> bool) -> Theme {
     let light = base.light;
     let stem = ["-dark", "-light"]
@@ -436,11 +465,11 @@ fn derived_variant(theme: &Theme, base: Palette, taken: impl Fn(&str) -> bool) -
 }
 
 pub fn font() -> String {
-    colors::active_theme().font.clone()
+    colors::active_style().font().to_string()
 }
 
 pub fn mono_font() -> String {
-    colors::active_theme().mono_font.clone()
+    colors::active_style().mono_font().to_string()
 }
 
 pub fn set_scale_factor(scale: f32) {
@@ -448,18 +477,11 @@ pub fn set_scale_factor(scale: f32) {
 }
 
 pub fn text_size(size: f32) -> f32 {
-    if !colors::active_theme()
-        .pixel_font_size
-        .is_some_and(|step| step > 0.)
-    {
-        return size;
-    }
-    let t = ((PIXEL_BOOST_END - size) / PIXEL_BOOST_RANGE).clamp(0., 1.);
-    size + PIXEL_BOOST_MAX * t * t
+    colors::active_style().text_size(size)
 }
 
 pub fn pixel_icon(path: &str) -> Option<(String, f32)> {
-    if !colors::active_theme().pixel_icons {
+    if !colors::active_style().pixel() {
         return None;
     }
     let pixel = format!("icons/pixel/{}", path.strip_prefix("icons/")?);
@@ -478,7 +500,7 @@ pub fn pixel_icon_size(size: f32, cells: f32) -> f32 {
 }
 
 pub fn wordmark(width: f32, height: f32, color: Color) -> Element {
-    if colors::active_theme().pixel_icons {
+    if colors::active_style().pixel() {
         return label()
             .text("ONECLIENT")
             .font_family(font())
@@ -499,7 +521,7 @@ pub fn wordmark(width: f32, height: f32, color: Color) -> Element {
 }
 
 pub fn rounded_px(radius: f32) -> f32 {
-    radius * colors::active_theme().radius_scale
+    radius * colors::active_style().radius_scale()
 }
 
 pub fn rounded(radius: f32) -> CornerRadius {
@@ -523,7 +545,7 @@ pub fn load_fonts() -> Vec<(Cow<'static, str>, Bytes)> {
         (MINECRAFT_FONT, "fonts/Minecraft/Minecraft-Bold.otf"),
     ];
 
-    let mut fonts: Vec<(Cow<'static, str>, Bytes)> = FONTS
+    FONTS
         .iter()
         .filter_map(|&(family, file)| {
             let bytes = AppAssets::get_bytes(file).or_else(|| {
@@ -533,25 +555,7 @@ pub fn load_fonts() -> Vec<(Cow<'static, str>, Bytes)> {
 
             Some((Cow::Borrowed(family), bytes))
         })
-        .collect();
-
-    for theme in themes() {
-        for (family, files) in &theme.font_files {
-            for file in files {
-                let Some(path) = theme.dir.as_deref().map(|dir| dir.join(file)) else {
-                    continue;
-                };
-                match std::fs::read(&path) {
-                    Ok(bytes) => fonts.push((Cow::Owned(family.clone()), Bytes::from(bytes))),
-                    Err(err) => {
-                        tracing::error!("Failed to load theme font '{}': {err}", path.display())
-                    }
-                }
-            }
-        }
-    }
-
-    fonts
+        .collect()
 }
 
 #[cfg(test)]
@@ -567,7 +571,6 @@ mod tests {
         Theme {
             id: id.into(),
             name: name.into(),
-            radius_scale: 0.5,
             dir: Some(PathBuf::from("themes")),
             ..builtin(base)
         }
@@ -591,8 +594,7 @@ mod tests {
             derived,
             [("ocean-light", "Ocean Light"), ("sand-dark", "Sand Dark")]
         );
-        // Colors come from the built-in side, everything else from the original file
-        assert!(themes[4].colors == builtin("light").colors && themes[4].radius_scale == 0.5);
+        assert!(themes[4].colors == builtin("light").colors && !themes[4].is_builtin());
         assert!(themes[5].colors == builtin("dark").colors && !themes[5].is_builtin());
 
         // A complete family gets nothing new

@@ -1,0 +1,14 @@
+{
+  "name": "Iron Dark",
+  "colors": {
+    "light": false,
+    "page": "#121212",
+    "page_elevated": "#171717",
+    "card": "#1D1D1D",
+    "component": "#1D1D1D",
+    "border": "#FFFFFF1A",
+    "text": "#E6E6E6",
+    "text_secondary": "#808080",
+    "accent": "#E6E6E6"
+  }
+}

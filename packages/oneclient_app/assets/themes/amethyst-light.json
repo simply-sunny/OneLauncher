@@ -1,0 +1,14 @@
+{
+  "name": "Amethyst Light",
+  "colors": {
+    "light": true,
+    "page": "#DCD2EF",
+    "page_elevated": "#E9E1F5",
+    "card": "#F8F4FD",
+    "component": "#FBF9FE",
+    "border": "#A3A3A34D",
+    "text": "#190B28",
+    "text_secondary": "#716582",
+    "accent": "#8A3FE0"
+  }
+}

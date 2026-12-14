@@ -49,7 +49,7 @@ pub struct ViewState {
     pub filters: BTreeMap<String, String>,
 }
 
-pub const CURRENT_SETTINGS_VERSION: u32 = 3;
+pub const CURRENT_SETTINGS_VERSION: u32 = 4;
 
 const LEGACY_DEFAULT_MEM_MAX: u32 = 4096;
 
@@ -80,7 +80,7 @@ pub struct LauncherSettings {
     pub window_frame_fix: Option<bool>,
     pub animations_enabled: bool,
     pub theme: String,
-    pub accent_color: Option<String>,
+    pub style: String,
     pub language: Option<String>,
     pub view_states: BTreeMap<String, ViewState>,
     pub seen_onboarding: bool,
@@ -124,7 +124,21 @@ impl LauncherSettings {
         if self.settings_version < 3 {
             self.forget_stored_default_memory(oneclient_common::default_mem_max());
         }
+        if self.settings_version < 4 {
+            self.split_minecraft_style();
+        }
         self.settings_version = CURRENT_SETTINGS_VERSION;
+    }
+
+    fn split_minecraft_style(&mut self) {
+        let theme = match self.theme.as_str() {
+            "minecraft-dark" => "dark",
+            "minecraft-light" => "light",
+            "system:minecraft-dark" => "system:dark",
+            _ => return,
+        };
+        self.theme = theme.to_string();
+        self.style = "minecraft".to_string();
     }
 
     fn forget_stored_default_memory(&mut self, default_mb: u32) {
@@ -157,7 +171,7 @@ impl Default for LauncherSettings {
             window_frame_fix: None,
             animations_enabled: true,
             theme: "dark".to_string(),
-            accent_color: None,
+            style: "polyglass".to_string(),
             language: None,
             view_states: BTreeMap::new(),
             seen_onboarding: false,
@@ -198,5 +212,24 @@ mod tests {
         assert_eq!(migrated(Some(4096), 3072), None);
         assert_eq!(migrated(Some(3072), 3072), None);
         assert_eq!(migrated(Some(6144), 3072), Some(6144));
+    }
+
+    #[test]
+    fn minecraft_themes_become_the_minecraft_style() {
+        for (old, theme, style) in [
+            ("minecraft-dark", "dark", "minecraft"),
+            ("system:minecraft-dark", "system:dark", "minecraft"),
+            ("my-minecraft-dark", "my-minecraft-dark", "polyglass"),
+        ] {
+            let mut settings = LauncherSettings {
+                theme: old.into(),
+                ..Default::default()
+            };
+            settings.split_minecraft_style();
+            assert_eq!(
+                (settings.theme.as_str(), settings.style.as_str()),
+                (theme, style)
+            );
+        }
     }
 }

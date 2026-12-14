@@ -145,9 +145,9 @@ impl App for OneClientApp {
         let system_dark = *platform.preferred_theme.read() == PreferredTheme::Dark;
         let scale_factor = *platform.scale_factor.read() as f32;
         let theme_id = theme::system_aware(&appearance.theme, system_dark);
-        theme::colors::apply(&theme_id, appearance.accent_color.as_deref());
+        theme::colors::apply(&theme_id, theme::Style::from_id(&appearance.style));
         theme::set_scale_factor(scale_factor);
-        let deps = (theme_id, appearance.accent_color, scale_factor.to_bits());
+        let deps = (theme_id, appearance.style, scale_factor.to_bits());
         use_side_effect_with_deps(&deps, move |_| {
             *palette_revision.write() += 1;
         });
@@ -284,7 +284,7 @@ fn main() {
     #[cfg(target_os = "macos")]
     oneclient_app::platform::macos::loop_memory_collector();
 
-    theme::colors::apply(&settings.theme, settings.accent_color.as_deref());
+    theme::colors::apply(&settings.theme, theme::Style::from_id(&settings.style));
     translations::init(settings.language.clone());
 
     let start_maximized = settings.start_maximized;

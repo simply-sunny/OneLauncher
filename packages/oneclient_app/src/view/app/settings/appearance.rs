@@ -1,21 +1,20 @@
-use std::time::Duration;
-
 use freya::prelude::*;
 use freya::router::RouterContext;
 use oneclient_core::settings::LauncherSettings;
 
 use super::settings_page;
-use crate::components::{Button, ColorPicker, ContextMenu, Icon, IconType, link_button, toggle};
-use crate::hooks::{Actions, use_debounced, use_dispatch, use_settings_snapshot};
+use crate::components::{Button, ContextMenu, Icon, IconType, link_button, toggle};
+use crate::hooks::{Actions, use_dispatch, use_settings_snapshot};
 use crate::i18n::{t, tf};
 use crate::layout::SearchItem;
 use crate::routes::Route;
 use crate::theme::{
-    colors, copy_family, delete_theme, duplicate_theme, export_theme, family_variants,
+    Style, colors, copy_family, delete_theme, duplicate_theme, export_theme, family_variants,
     import_theme, is_known, system_theme_id,
 };
 use crate::view::app::settings::appearance_picker::{
-    compose_theme, section, section_with_action, split_theme, style_picker, theme_mode_picker,
+    compose_theme, palette_picker, section, section_with_action, split_theme, style_picker,
+    theme_mode_picker,
 };
 use crate::view::app::settings::{resettable, settings_row};
 
@@ -25,7 +24,6 @@ pub struct SettingsAppearance;
 impl Component for SettingsAppearance {
     fn render(&self) -> impl IntoElement {
         let settings = use_settings_snapshot().settings;
-        let dense = Platform::get().current_window().root_size.read().width < 1080.;
         let defaults = LauncherSettings::default();
         let dispatch = use_dispatch();
 
@@ -54,26 +52,10 @@ impl Component for SettingsAppearance {
             });
         });
 
-        let accent = use_state({
-            let v = settings.accent_color.clone();
-            move || v
-        });
-        let settled_accent = use_debounced(accent.read().clone(), Duration::from_millis(250));
-        let mut accent_ready = use_state(|| false);
-        let persist_accent = dispatch.clone();
-        use_side_effect_with_deps(&settled_accent.read().clone(), move |value| {
-            if !*accent_ready.peek() {
-                accent_ready.set(true);
-                return;
-            }
-            let value = value.clone();
-            persist_accent.edit_settings(|settings| settings.accent_color = value);
-        });
+        let style = Style::from_id(&settings.style);
 
         settings_page()
             .child(
-                // Same pickers as the onboarding Appearance step. The style cards add columns
-                // as the page widens, so they keep their proportions
                 rect()
                     .vertical()
                     .width(Size::fill())
@@ -83,10 +65,14 @@ impl Component for SettingsAppearance {
                         t("oneclient.settings.appearance.mode"),
                         theme_mode_picker(&settings.theme, &dispatch),
                     ))
-                    .child(section_with_action(
+                    .child(section(
                         t("oneclient.settings.appearance.style"),
-                        Some(theme_actions(&dispatch)),
-                        style_picker(&settings.theme, dense, true),
+                        style_picker(style),
+                    ))
+                    .child(section_with_action(
+                        t("oneclient.settings.appearance.colors"),
+                        Some(import_button(&dispatch)),
+                        palette_picker(&settings.theme, style, true),
                     )),
             )
             .child(
@@ -95,7 +81,6 @@ impl Component for SettingsAppearance {
                     .width(Size::fill())
                     .spacing(4.)
                     .padding(Gaps::new(8., 0., 0., 0.))
-                    .child(accent_color_row(accent, defaults.accent_color.clone()))
                     .child(dynamic_background_row(
                         dynamic_bg,
                         defaults.dynamic_background_enabled,
@@ -121,13 +106,13 @@ fn open_editor(id: String) {
     let _ = RouterContext::get().push(Route::SettingsThemeEditor { id });
 }
 
-/// New custom themes start as a copy of the built-in PolyGlass dark and light pair
-fn create_theme(dispatch: &Actions) {
+pub(super) fn create_theme(dispatch: &Actions) {
     let dispatch = dispatch.clone();
     // The window task below has no component context to find the router in
     let router = RouterContext::get();
+    let source = colors::active_theme().id.clone();
     spawn_in_window(async move {
-        match copy_family("dark", t("oneclient.settings.appearance.theme.new_name")).await {
+        match copy_family(&source, t("oneclient.settings.appearance.theme.new_name")).await {
             Ok(id) => {
                 select_family(&dispatch, &id);
                 let _ = router.push(Route::SettingsThemeEditor { id });
@@ -139,26 +124,6 @@ fn create_theme(dispatch: &Actions) {
             ),
         }
     });
-}
-
-/// New theme and Import, side by side at the right of the Style header
-fn theme_actions(dispatch: &Actions) -> Element {
-    let create = dispatch.clone();
-    let text = t("oneclient.settings.appearance.theme.new");
-    rect()
-        .horizontal()
-        .spacing(8.)
-        .child(
-            Button::new()
-                .secondary()
-                .small()
-                .alt(text)
-                .on_press(move |_| create_theme(&create))
-                .child(Icon::new(IconType::Plus).size(14.))
-                .text(text),
-        )
-        .child(import_button(dispatch))
-        .into_element()
 }
 
 fn import_button(dispatch: &Actions) -> Element {
@@ -202,6 +167,7 @@ pub(super) struct ThemeFileMenu {
     pub(super) custom: bool,
     /// Owned by the card so a right-click on it opens this menu too
     pub(super) menu_at: State<Option<(f32, f32)>>,
+    pub(super) top: f32,
 }
 
 impl Component for ThemeFileMenu {
@@ -212,7 +178,7 @@ impl Component for ThemeFileMenu {
         let alt = tf("oneclient.settings.appearance.theme.actions", &[&self.name]);
 
         rect()
-            .position(Position::new_absolute().top(8.).right(8.))
+            .position(Position::new_absolute().top(self.top).right(7.))
             .layer(Layer::Relative(3))
             .on_sized(move |event: Event<SizedEventData>| {
                 let frame = event.data().area;
@@ -220,9 +186,10 @@ impl Component for ThemeFileMenu {
             })
             .child(
                 Button::new()
+                    .ghost()
                     .icon()
-                    .width(Size::px(26.))
-                    .height(Size::px(26.))
+                    .width(Size::px(24.))
+                    .height(Size::px(24.))
                     .alt(alt.clone())
                     .tooltip(alt)
                     .on_press(move |_| menu_at.set(Some(*anchor.peek())))
@@ -364,29 +331,6 @@ fn notify_failure(dispatch: &Actions, title: &'static str, err: anyhow::Error) {
         .send();
 }
 
-fn accent_color_row(accent: State<Option<String>>, default: Option<String>) -> impl IntoElement {
-    let shown = accent
-        .read()
-        .as_deref()
-        .and_then(colors::parse_hex)
-        .map_or_else(colors::brand, |(r, g, b)| Color::from_rgb(r, g, b));
-
-    settings_row(
-        IconType::PaintPour,
-        t("oneclient.settings.appearance.accent_color.title"),
-        t("oneclient.settings.appearance.accent_color.description"),
-        resettable(
-            ColorPicker::new(shown, move |picked: Color| {
-                let mut accent = accent;
-                accent.set(Some(colors::format_hex(picked)));
-            })
-            .into_element(),
-            accent,
-            default,
-        ),
-    )
-}
-
 fn dynamic_background_row(enabled: State<bool>, default: bool) -> impl IntoElement {
     settings_row(
         IconType::Eye,
@@ -418,17 +362,6 @@ fn language_row() -> impl IntoElement {
 
 inventory::submit! {
     SearchItem {
-        id: "appearance.accent_color",
-        icon: IconType::PaintPour,
-        title: "oneclient.settings.appearance.accent_color.title",
-        description: "oneclient.layout.search.appearance.accent_color.description",
-        keywords: &["theme", "accent", "color", "brand"],
-        route: Route::SettingsAppearance {},
-    }
-}
-
-inventory::submit! {
-    SearchItem {
         id: "appearance.parallax_background",
         icon: IconType::Eye,
         title: "oneclient.settings.appearance.parallax_background.title",
@@ -455,7 +388,10 @@ inventory::submit! {
         icon: IconType::Colors,
         title: "oneclient.onboarding.summary.accessibility.theme",
         description: "oneclient.layout.search.appearance.theme.description",
-        keywords: &["theme", "dark", "light", "mode", "colors", "custom", "import"],
+        keywords: &[
+            "theme", "dark", "light", "mode", "colors", "custom", "import", "style", "minecraft",
+            "accent",
+        ],
         route: Route::SettingsAppearance {},
     }
 }

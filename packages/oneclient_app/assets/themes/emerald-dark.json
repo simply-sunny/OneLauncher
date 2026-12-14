@@ -1,0 +1,14 @@
+{
+  "name": "Emerald Dark",
+  "colors": {
+    "light": false,
+    "page": "#0E1610",
+    "page_elevated": "#121C14",
+    "card": "#17231A",
+    "component": "#17231A",
+    "border": "#FFFFFF1A",
+    "text": "#D6EED9",
+    "text_secondary": "#768679",
+    "accent": "#3DBE6A"
+  }
+}

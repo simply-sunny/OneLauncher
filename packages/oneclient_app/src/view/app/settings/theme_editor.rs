@@ -5,28 +5,16 @@ use freya::router::RouterContext;
 
 use super::{section_header, settings_page, settings_row};
 use crate::components::{
-    Button, ColorPicker, Dropdown, IconType, Segment, SegmentedControl, TextInput, toggle,
+    Button, ColorPicker, Dropdown, Icon, IconType, Segment, SegmentedControl, TextInput,
 };
 use crate::hooks::{use_debounced, use_dispatch};
 use crate::i18n::t;
 use crate::routes::Route;
 use crate::theme::colors::{self, Hex, Palette};
-use crate::theme::{
-    Theme, family_name, family_taken, family_variants, font_families, pixel_font_size_of,
-    save_theme, variant_name,
-};
+use crate::theme::{Theme, family_name, family_taken, family_variants, save_theme, variant_name};
 use crate::view::app::settings::appearance_picker::{compose_theme, split_theme};
 
 const BORDER_OPACITIES: [u8; 7] = [5, 10, 15, 20, 30, 45, 60];
-const CORNERS: [(&str, f32); 4] = [
-    ("Square", 0.),
-    ("Subtle", 0.5),
-    ("Default", 1.),
-    ("Round", 1.5),
-];
-
-/// Edits both variants of the family `id` belongs to; name, corners, fonts and icons are
-/// shared, the colors are per variant
 #[derive(PartialEq)]
 pub struct SettingsThemeEditor {
     pub id: String,
@@ -42,16 +30,13 @@ impl Component for SettingsThemeEditor {
         let editing_light = use_state(|| colors::active_theme().colors.light);
         let draft = if *editing_light.read() { light } else { dark };
         let name = use_state(|| family_name(&dark.peek().name));
-        let radius = use_state(|| dark.peek().radius_scale);
-        let pixel_icons = use_state(|| dark.peek().pixel_icons);
+        let mut more = use_state(|| false);
 
         // Dark and Light are added per variant, so they are dropped from the typed name
         let family = family_name(&name.read());
         let finish = |theme: &Theme| {
             let mut theme = theme.clone();
             theme.name = variant_name(&family, theme.colors.light);
-            theme.radius_scale = *radius.read();
-            theme.pixel_icons = *pixel_icons.read();
             theme
         };
         let edited = finish(&draft.read());
@@ -128,89 +113,73 @@ impl Component for SettingsThemeEditor {
             .child(section_header("Colors"))
             .child(color_row(
                 draft,
-                IconType::LayoutTop,
-                "Background",
-                "Behind every page.",
-                |palette| &mut palette.page,
-            ))
-            .child(color_row(
-                draft,
-                IconType::Copy01,
-                "Surface",
-                "Settings rows, dialogs and menus.",
-                |palette| &mut palette.page_elevated,
-            ))
-            .child(color_row(
-                draft,
-                IconType::Square,
-                "Cards",
-                "Version, package and stat cards.",
-                |palette| &mut palette.card,
-            ))
-            .child(color_row(
-                draft,
-                IconType::Sliders04,
-                "Controls",
-                "Inputs, dropdowns and secondary buttons.",
-                |palette| &mut palette.component,
-            ))
-            .child(color_row(
-                draft,
-                IconType::ParagraphWrap,
-                "Text",
-                "Titles and body text.",
-                |palette| &mut palette.text,
-            ))
-            .child(color_row(
-                draft,
-                IconType::MessageTextSquare01,
-                "Secondary text",
-                "Descriptions, hints and muted labels.",
-                |palette| &mut palette.text_secondary,
-            ))
-            .child(color_row(
-                draft,
                 IconType::PaintPour,
                 "Accent",
-                "Primary buttons and highlights, unless you set an accent color.",
+                "Primary buttons and highlights.",
                 |palette| &mut palette.accent,
             ))
-            .child(section_header("Borders"))
-            .child(border_color_row(draft))
-            .child(border_opacity_row(draft))
-            .child(settings_row(
-                IconType::Square,
-                "Corners",
-                "How rounded cards, buttons and dialogs are.",
-                SegmentedControl::new(radius).segments(
-                    CORNERS
-                        .iter()
-                        .map(|(label, scale)| Segment::new(*scale).label(*label)),
+            .child(background_row(draft))
+            .child(
+                rect().child(
+                    Button::new()
+                        .ghost()
+                        .small()
+                        .on_press(move |_| more.toggle())
+                        .child(
+                            Icon::new(if *more.read() {
+                                IconType::ChevronDown
+                            } else {
+                                IconType::ChevronRight
+                            })
+                            .size(14.),
+                        )
+                        .text("More colors"),
                 ),
-            ))
-            .child(section_header("Fonts"))
-            .child(font_row(
-                [dark, light],
-                IconType::ParagraphWrap,
-                "Font",
-                "Used for all launcher text.",
-                edited.font.clone(),
-                |theme| &mut theme.font,
-            ))
-            .child(font_row(
-                [dark, light],
-                IconType::CodeSnippet02,
-                "Code font",
-                "Used for logs and code blocks.",
-                edited.mono_font.clone(),
-                |theme| &mut theme.mono_font,
-            ))
-            .child(settings_row(
-                IconType::DotsGrid,
-                "Pixel icons",
-                "Use blocky pixel-art icons, like the Minecraft themes.",
-                toggle(pixel_icons),
-            ))
+            )
+            .maybe_child(more.read().then(|| {
+                rect()
+                    .vertical()
+                    .width(Size::fill())
+                    .spacing(4.)
+                    .child(color_row(
+                        draft,
+                        IconType::Copy01,
+                        "Surface",
+                        "Settings rows, dialogs and menus.",
+                        |palette| &mut palette.page_elevated,
+                    ))
+                    .child(color_row(
+                        draft,
+                        IconType::Square,
+                        "Cards",
+                        "Version, package and stat cards.",
+                        |palette| &mut palette.card,
+                    ))
+                    .child(color_row(
+                        draft,
+                        IconType::Sliders04,
+                        "Controls",
+                        "Inputs, dropdowns and secondary buttons.",
+                        |palette| &mut palette.component,
+                    ))
+                    .child(color_row(
+                        draft,
+                        IconType::ParagraphWrap,
+                        "Text",
+                        "Titles and body text.",
+                        |palette| &mut palette.text,
+                    ))
+                    .child(color_row(
+                        draft,
+                        IconType::MessageTextSquare01,
+                        "Secondary text",
+                        "Descriptions, hints and muted labels.",
+                        |palette| &mut palette.text_secondary,
+                    ))
+                    .child(border_color_row(draft))
+                    .child(border_opacity_row(draft))
+                    .into_element()
+            }))
             .child(
                 rect()
                     .horizontal()
@@ -259,6 +228,37 @@ fn color_row(
     )
 }
 
+fn background_row(draft: State<Theme>) -> impl IntoElement {
+    settings_row(
+        IconType::LayoutTop,
+        "Background",
+        "Behind every page. Surfaces follow it.",
+        ColorPicker::new(draft.read().colors.page.0, move |picked: Color| {
+            let mut draft = draft;
+            let palette = &mut draft.write().colors;
+            let from = palette.page.0;
+            let shift = |value: u8, old: u8, new: u8| {
+                (i16::from(value) + i16::from(new) - i16::from(old)).clamp(0, 255) as u8
+            };
+            for surface in [
+                &mut palette.page_elevated,
+                &mut palette.card,
+                &mut palette.component,
+            ] {
+                let c = surface.0;
+                surface.0 = Color::from_argb(
+                    c.a(),
+                    shift(c.r(), from.r(), picked.r()),
+                    shift(c.g(), from.g(), picked.g()),
+                    shift(c.b(), from.b(), picked.b()),
+                );
+            }
+            palette.page = Hex(picked);
+        })
+        .into_element(),
+    )
+}
+
 fn border_color_row(draft: State<Theme>) -> impl IntoElement {
     let border = draft.read().colors.border.0;
     settings_row(
@@ -295,33 +295,6 @@ fn border_opacity_row(draft: State<Theme>) -> impl IntoElement {
                 let alpha = (u32::from(BORDER_OPACITIES[index]) * 255 / 100) as u8;
                 let border = draft.peek().colors.border.0;
                 draft.write().colors.border = Hex(colors::with_alpha(border, alpha));
-            }),
-    )
-}
-
-/// Fonts are shared, so a pick is written to both variants
-fn font_row(
-    drafts: [State<Theme>; 2],
-    icon: IconType,
-    title: &'static str,
-    description: &'static str,
-    selected: String,
-    field: fn(&mut Theme) -> &mut String,
-) -> impl IntoElement {
-    let families = font_families();
-    settings_row(
-        icon,
-        title,
-        description,
-        Dropdown::new(selected, families.clone())
-            .width(Size::px(160.))
-            .outlined()
-            .on_select(move |index: usize| {
-                for mut draft in drafts {
-                    let mut theme = draft.write();
-                    *field(&mut theme) = families[index].clone();
-                    theme.pixel_font_size = pixel_font_size_of(&theme.font);
-                }
             }),
     )
 }

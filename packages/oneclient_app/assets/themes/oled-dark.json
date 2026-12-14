@@ -1,0 +1,14 @@
+{
+  "name": "OLED Dark",
+  "colors": {
+    "light": false,
+    "page": "#000000",
+    "page_elevated": "#0A0A0A",
+    "card": "#111214",
+    "component": "#111214",
+    "border": "#FFFFFF1A",
+    "text": "#E8EAF2",
+    "text_secondary": "#7C7F88",
+    "accent": "#2B4BFF"
+  }
+}

@@ -4,7 +4,7 @@ use std::rc::Rc;
 use freya::prelude::{Color, State};
 use serde::{Deserialize, Serialize};
 
-use super::{Theme, counterpart, resolve_theme};
+use super::{Style, Theme, counterpart, resolve_theme};
 
 pub const MODRINTH_COLOR: Color = Color::from_rgb(27, 217, 106);
 pub const CURSEFORGE_COLOR: Color = Color::from_rgb(241, 100, 54);
@@ -15,7 +15,7 @@ thread_local! {
     static REVISION: Cell<Option<State<u32>>> = const { Cell::new(None) };
     static ACTIVE: RefCell<Option<Rc<Theme>>> = const { RefCell::new(None) };
     static PREVIEW: RefCell<Option<Rc<Theme>>> = const { RefCell::new(None) };
-    static ACCENT: Cell<Option<Rgb>> = const { Cell::new(None) };
+    static STYLE: Cell<Style> = const { Cell::new(Style::PolyGlass) };
 }
 
 type Rgb = (u8, u8, u8);
@@ -111,9 +111,9 @@ fn bump_revision() {
     });
 }
 
-pub fn apply(theme: &str, accent: Option<&str>) {
+pub fn apply(theme: &str, style: Style) {
     ACTIVE.set(Some(resolve_theme(theme)));
-    ACCENT.set(accent.and_then(parse_hex));
+    STYLE.set(style);
 }
 
 pub(super) fn refresh_active() {
@@ -126,12 +126,21 @@ pub fn preview(theme: Option<Theme>) {
     bump_revision();
 }
 
-pub fn active_theme() -> Rc<Theme> {
+fn subscribe() {
     REVISION.with(|slot| {
         if let Some(revision) = slot.get() {
             let _ = revision.try_read();
         }
     });
+}
+
+pub fn active_style() -> Style {
+    subscribe();
+    STYLE.get()
+}
+
+pub fn active_theme() -> Rc<Theme> {
+    subscribe();
     PREVIEW
         .with_borrow(Clone::clone)
         .or_else(|| ACTIVE.with_borrow(Clone::clone))
@@ -151,7 +160,7 @@ fn strong_rgb() -> Rgb {
 }
 
 fn brand_rgb() -> Rgb {
-    ACCENT.get().unwrap_or_else(|| palette().accent.rgb())
+    palette().accent.rgb()
 }
 
 pub fn page() -> Color {

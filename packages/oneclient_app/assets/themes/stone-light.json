@@ -1,0 +1,14 @@
+{
+  "name": "Stone Light",
+  "colors": {
+    "light": true,
+    "page": "#D4D4D4",
+    "page_elevated": "#E0E0E0",
+    "card": "#ECECEC",
+    "component": "#F2F2F2",
+    "border": "#A3A3A34D",
+    "text": "#1A1A1A",
+    "text_secondary": "#5E5E5E",
+    "accent": "#6B6B6B"
+  }
+}

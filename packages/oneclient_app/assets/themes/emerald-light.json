@@ -1,0 +1,14 @@
+{
+  "name": "Emerald Light",
+  "colors": {
+    "light": true,
+    "page": "#CCDED7",
+    "page_elevated": "#DEEAE4",
+    "card": "#F3F8F5",
+    "component": "#F8FBF9",
+    "border": "#A3A3A34D",
+    "text": "#06190D",
+    "text_secondary": "#5F7268",
+    "accent": "#21894A"
+  }
+}

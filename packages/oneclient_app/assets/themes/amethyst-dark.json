@@ -1,0 +1,14 @@
+{
+  "name": "Amethyst Dark",
+  "colors": {
+    "light": false,
+    "page": "#140F1C",
+    "page_elevated": "#191323",
+    "card": "#20182C",
+    "component": "#20182C",
+    "border": "#FFFFFF1A",
+    "text": "#E8DCFA",
+    "text_secondary": "#827A8F",
+    "accent": "#B26BFF"
+  }
+}

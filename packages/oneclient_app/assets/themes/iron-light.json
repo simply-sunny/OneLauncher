@@ -1,0 +1,14 @@
+{
+  "name": "Iron Light",
+  "colors": {
+    "light": true,
+    "page": "#ECEEF2",
+    "page_elevated": "#F5F6F8",
+    "card": "#FFFFFF",
+    "component": "#FFFFFF",
+    "border": "#A3A3A34D",
+    "text": "#000000",
+    "text_secondary": "#6A6B6D",
+    "accent": "#1F1F1F"
+  }
+}
