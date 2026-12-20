@@ -86,6 +86,25 @@ pub fn app_icon_png(icon: AppIcon) -> &'static [u8] {
     }
 }
 
+#[must_use]
+pub fn app_icon_needs_restart() -> bool {
+    #[cfg(target_os = "macos")]
+    return false;
+    #[cfg(not(target_os = "macos"))]
+    oneclient_protocol::app_icon::needs_restart()
+}
+
+static LAUNCH_APP_ICON: std::sync::OnceLock<AppIcon> = std::sync::OnceLock::new();
+
+pub fn set_launch_app_icon(icon: AppIcon) {
+    let _ = LAUNCH_APP_ICON.set(icon);
+}
+
+#[must_use]
+pub fn launch_app_icon() -> AppIcon {
+    LAUNCH_APP_ICON.get().copied().unwrap_or_default()
+}
+
 pub fn set_current_window_icon(window: &Window) {
     set_window_icon(window, current_app_icon());
 }
@@ -121,11 +140,8 @@ pub fn apply_app_icon(icon: AppIcon) {
             Platform::get().with_window(id, move |window| set_window_icon(window, icon));
         }
         tokio::task::spawn_blocking(|| {
-            static APPLYING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-            let _applying = APPLYING.lock().unwrap_or_else(|err| err.into_inner());
-            let dark: &[u8] = include_bytes!("../icons/app-icon-dark-412.png");
-            let dark = (current_app_icon() == AppIcon::Dark).then_some(dark);
-            if let Err(err) = oneclient_protocol::app_icon::apply(dark) {
+            let dark = current_app_icon() == AppIcon::Dark;
+            if let Err(err) = oneclient_protocol::app_icon::apply(dark, None) {
                 tracing::warn!("could not update the installed app icon: {err:#}");
             }
         });
@@ -182,6 +198,14 @@ pub fn close() {
 }
 
 pub fn quit() {
+    exit(false);
+}
+
+pub fn restart() {
+    exit(true);
+}
+
+fn exit(restart: bool) {
     let platform = Platform::get();
     spawn_global(async move {
         oneclient_cli::ipc::release().await;
@@ -192,6 +216,13 @@ pub fn quit() {
         .await;
         if let Ok(state) = crate::launcher::state() {
             oneclient_core::shutdown(&state).await;
+        }
+        if restart {
+            let relaunched = oneclient_protocol::shortcut::launcher_exe()
+                .and_then(|exe| Ok(std::process::Command::new(exe).spawn()?));
+            if let Err(err) = relaunched {
+                tracing::warn!("couldn't restart OneClient: {err:#}");
+            }
         }
         drop(platform.post_callback(|ctx| ctx.exit()));
     });

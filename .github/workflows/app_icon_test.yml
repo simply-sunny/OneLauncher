@@ -1,0 +1,67 @@
+name: App icon desktops
+on:
+  push:
+    branches: [test/app-icon-desktops]
+concurrency:
+  group: app-icon
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  linux-build:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel git rust cmake clang pkgconf python fontconfig freetype2 libglvnd libxcursor libxrandr libxi libxkbcommon libxkbcommon-x11 wayland dbus xdotool
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with: { cache-on-failure: true }
+      - run: cargo test -p oneclient_protocol
+      - run: cargo test -p oneclient_core settings
+      - run: cargo build -p oneclient_app -p oneclient_cli && strip -g target/debug/oneclient_app target/debug/oneclient
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-app, path: "target/debug/oneclient_app\ntarget/debug/oneclient" }
+  linux:
+    needs: linux-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "archlinux:latest", pkg: oneclient-bin, desktop: kde-wayland, name: arch-bin-kde-wayland }
+          - { image: "archlinux:latest", pkg: oneclient, desktop: kde-wayland, name: arch-src-kde-wayland }
+          - { image: "cachyos/cachyos-v3:latest", pkg: oneclient-bin, desktop: kde-wayland, name: cachyos-bin-kde-wayland }
+          - { image: "cachyos/cachyos-v3:latest", pkg: oneclient, desktop: kde-wayland, name: cachyos-src-kde-wayland }
+          - { image: "archlinux:latest", pkg: oneclient-bin, desktop: xfce, name: arch-bin-xfce }
+          - { image: "archlinux:latest", pkg: oneclient, desktop: gnome, name: arch-src-gnome }
+    runs-on: ubuntu-latest
+    container: { image: "${{ matrix.image }}", options: --privileged --shm-size=2g -v /lib/modules:/lib/modules:ro }
+    timeout-minutes: 40
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel git
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@v4
+        with: { name: linux-app, path: app }
+      - run: bash .github/app-icon/linux-setup.sh ${{ matrix.pkg }} ${{ matrix.desktop }}
+      - run: su tester -c 'cd /home/tester && DESKTOP=${{ matrix.desktop }} bash /opt/app-icon/linux-session.sh'
+      - if: always()
+        run: cp -r /home/tester/out out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.name }}", path: out }
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with: { toolchain: stable }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with: { cache-on-failure: true }
+      - run: cargo test -p oneclient_protocol
+      - run: cargo build -p oneclient_app -p oneclient_cli
+      - run: .github/app-icon/windows.ps1
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: windows, path: out }

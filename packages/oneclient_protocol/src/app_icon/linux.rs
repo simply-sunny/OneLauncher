@@ -15,7 +15,7 @@ const SIZES: &[(&str, u32)] = &[
     ("512x512", 512),
 ];
 
-pub fn apply(png: Option<&[u8]>, dir: &Path) -> Result<()> {
+pub fn apply(png: Option<&[u8]>, dir: &Path, _launcher: Option<&Path>) -> Result<()> {
     let theme = host_data_dir()
         .context("no user data directory")?
         .join("icons/hicolor");
@@ -28,7 +28,17 @@ pub fn apply(png: Option<&[u8]>, dir: &Path) -> Result<()> {
     if let Err(err) = refresh_kde_icons() {
         tracing::debug!("could not announce the icon change: {err}");
     }
+    let _ = std::process::Command::new("kbuildsycoca6").output();
     Ok(())
+}
+
+pub fn needs_restart() -> bool {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let plasma_6 = std::env::var("KDE_SESSION_VERSION").is_ok_and(|version| version == "6");
+    !desktop.split(':').any(|desktop| {
+        desktop == "XFCE"
+            || desktop == "KDE" && plasma_6 && std::env::var_os("FLATPAK_ID").is_none()
+    })
 }
 
 fn sync(png: Option<&[u8]>, dir: &Path, theme: &Path) -> Result<bool> {

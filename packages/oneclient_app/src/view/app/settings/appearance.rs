@@ -9,7 +9,7 @@ use crate::components::{Button, ColorPicker, ContextMenu, Icon, IconType, link_b
 use crate::hooks::{Actions, use_debounced, use_dispatch, use_settings_snapshot};
 use crate::i18n::{t, tf};
 use crate::layout::SearchItem;
-use crate::platform::app_icon_png;
+use crate::platform::{app_icon_needs_restart, app_icon_png, launch_app_icon, restart};
 use crate::routes::Route;
 use crate::theme::{
     colors, copy_family, delete_theme, duplicate_theme, export_theme, family_variants,
@@ -465,12 +465,32 @@ fn app_icon_row(current: AppIcon, dispatch: &Actions) -> impl IntoElement {
         }
         .into_element()
     });
+    let restart_button = (app_icon_needs_restart()
+        && current != launch_app_icon()
+        && std::env::var_os("FLATPAK_ID").is_none())
+    .then(|| {
+        Button::new()
+            .secondary()
+            .small()
+            .height(Size::px(44.))
+            .on_press(|_| restart())
+            .text(t("oneclient.common.restart"))
+    });
 
     settings_row(
         IconType::LayoutTop,
         t("oneclient.settings.appearance.app_icon.title"),
-        t("oneclient.settings.appearance.app_icon.description"),
-        rect().horizontal().spacing(4.).children(options),
+        if app_icon_needs_restart() {
+            t("oneclient.settings.appearance.app_icon.description_restart")
+        } else {
+            t("oneclient.settings.appearance.app_icon.description")
+        },
+        rect()
+            .horizontal()
+            .cross_align(Alignment::Center)
+            .spacing(8.)
+            .maybe_child(restart_button)
+            .child(rect().horizontal().spacing(4.).children(options)),
     )
 }
 

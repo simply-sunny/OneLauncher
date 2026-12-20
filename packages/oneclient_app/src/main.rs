@@ -300,6 +300,7 @@ fn main() {
     let start_maximized = settings.start_maximized;
     let show_tray_icon = settings.show_tray_icon;
     let app_icon = settings.app_icon;
+    platform::set_launch_app_icon(app_icon);
 
     platform::set_main_window_config(move || {
         main_window_config(

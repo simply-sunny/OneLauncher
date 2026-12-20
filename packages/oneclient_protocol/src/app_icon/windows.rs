@@ -16,7 +16,11 @@ use windows::core::{HSTRING, Interface, PCWSTR};
 const ICO_EDGES: &[u32] = &[16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 const MAX_PATH_LEN: usize = 1024;
 
-pub fn apply(png: Option<&[u8]>, dir: &Path) -> Result<()> {
+pub fn needs_restart() -> bool {
+    true
+}
+
+pub fn apply(png: Option<&[u8]>, dir: &Path, launcher: Option<&Path>) -> Result<()> {
     let ico = dir.join("dark.ico");
     if let Some(png) = png {
         std::fs::create_dir_all(dir)?;
@@ -25,7 +29,10 @@ pub fn apply(png: Option<&[u8]>, dir: &Path) -> Result<()> {
         return Ok(());
     }
 
-    let exe = crate::shortcut::launcher_exe()?;
+    let exe = match launcher {
+        Some(launcher) => launcher.to_path_buf(),
+        None => crate::shortcut::launcher_exe()?,
+    };
     let dirs = directories::BaseDirs::new().context("no user directories")?;
     let mut shortcuts = Vec::new();
     for folder in [
