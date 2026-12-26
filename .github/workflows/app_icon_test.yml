@@ -3,7 +3,7 @@ on:
   push:
     branches: [test/app-icon-desktops]
 concurrency:
-  group: app-icon
+  group: app-icon-review
   cancel-in-progress: true
 permissions:
   contents: read
