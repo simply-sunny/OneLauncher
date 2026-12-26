@@ -35,9 +35,12 @@ pub fn apply(png: Option<&[u8]>, dir: &Path, _launcher: Option<&Path>) -> Result
 pub fn needs_restart() -> bool {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let plasma_6 = std::env::var("KDE_SESSION_VERSION").is_ok_and(|version| version == "6");
-    !desktop.split(':').any(|desktop| {
-        matches!(desktop, "XFCE" | "GNOME" | "Budgie" | "MATE" | "LXQt")
-            || desktop == "KDE" && plasma_6 && std::env::var_os("FLATPAK_ID").is_none()
+    let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
+    !desktop.split(':').any(|desktop| match desktop {
+        "XFCE" | "MATE" | "LXQt" => true,
+        "GNOME" | "Budgie" => !sandboxed,
+        "KDE" => plasma_6 && !sandboxed,
+        _ => false,
     })
 }
 
