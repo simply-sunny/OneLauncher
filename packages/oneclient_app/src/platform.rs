@@ -125,6 +125,7 @@ pub fn set_window_icon(window: &Window, icon: AppIcon) {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 pub fn apply_app_icon(icon: AppIcon) {
     #[cfg(target_os = "macos")]
     macos::set_app_icon(match icon {
@@ -133,18 +134,20 @@ pub fn apply_app_icon(icon: AppIcon) {
     });
     #[cfg(not(target_os = "macos"))]
     {
-        drop(
-            Platform::get().post_callback(move |ctx: &mut RendererContext| {
-                for window in ctx.windows.values() {
-                    set_window_icon(window.window(), icon);
-                }
-            }),
-        );
-        tokio::task::spawn_blocking(|| {
-            let dark = || current_app_icon() == AppIcon::Dark;
-            if let Err(err) = oneclient_protocol::app_icon::apply(dark, None) {
+        let platform = Platform::get();
+        spawn_global(async move {
+            let installed = tokio::task::spawn_blocking(|| {
+                let dark = || current_app_icon() == AppIcon::Dark;
+                oneclient_protocol::app_icon::apply(dark, None)
+            });
+            if let Ok(Err(err)) = installed.await {
                 tracing::warn!("could not update the installed app icon: {err:#}");
             }
+            drop(platform.post_callback(|ctx: &mut RendererContext| {
+                for window in ctx.windows.values() {
+                    set_current_window_icon(window.window());
+                }
+            }));
         });
     }
 }
@@ -882,6 +885,7 @@ pub mod macos {
         type Msg1 = unsafe extern "C" fn(Id, Id, Id) -> Id;
         type MsgVoid1 = unsafe extern "C" fn(Id, Id, Id);
         type MsgVoid = unsafe extern "C" fn(Id, Id);
+        type MsgSetSize = unsafe extern "C" fn(Id, Id, f64, f64);
         type MsgSetIcon = unsafe extern "C" fn(Id, Id, Id, Id, usize) -> i8;
 
         unsafe {
@@ -896,6 +900,7 @@ pub mod macos {
             let msg1: Msg1 = core::mem::transmute(objc_msgSend as *const ());
             let msg_void1: MsgVoid1 = core::mem::transmute(objc_msgSend as *const ());
             let msg_void: MsgVoid = core::mem::transmute(objc_msgSend as *const ());
+            let msg_set_size: MsgSetSize = core::mem::transmute(objc_msgSend as *const ());
             let msg_set_icon: MsgSetIcon = core::mem::transmute(objc_msgSend as *const ());
 
             let image = match png {
@@ -937,6 +942,8 @@ pub mod macos {
                 if bundle.sync(png.is_some(), set_icon) && image.is_null() {
                     let icon_for_file = sel_registerName(c"iconForFile:".as_ptr());
                     dock_image = msg1(workspace, icon_for_file, path);
+                    let set_size = sel_registerName(c"setSize:".as_ptr());
+                    msg_set_size(dock_image, set_size, 1024.0, 1024.0);
                 }
             }
 

@@ -36,7 +36,7 @@ pub fn needs_restart() -> bool {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let plasma_6 = std::env::var("KDE_SESSION_VERSION").is_ok_and(|version| version == "6");
     !desktop.split(':').any(|desktop| {
-        desktop == "XFCE"
+        matches!(desktop, "XFCE" | "GNOME" | "Budgie" | "MATE" | "LXQt")
             || desktop == "KDE" && plasma_6 && std::env::var_os("FLATPAK_ID").is_none()
     })
 }
