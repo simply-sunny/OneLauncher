@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+Get-CimInstance Win32_OperatingSystem | ForEach-Object { "$($_.Caption) $($_.Version)" }
 New-Item -ItemType Directory -Force out | Out-Null
 $out = (Resolve-Path out).Path; $script:fail = 0
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -104,7 +105,7 @@ function Open {
 }
 function Restart {
   $old = $script:app
-  foreach ($x in -175, -185, -195, -205, -215, -225, -235, -245, -255) {
+  foreach ($x in -197, -215, -180, -230) {
     Click $x -147
     foreach ($n in 1..20) { if ($old.HasExited) { break }; Start-Sleep -Milliseconds 500 }
     if ($old.HasExited) { break }
@@ -130,9 +131,13 @@ function Quit { if (!$script:app.HasExited) { $script:app.Kill(); $script:app.Wa
 & {
   Check 0-before-launch light
   Launch; Check 1-light-running light
+  Open; Start-Sleep 2; Shot 1b-settings-light
   Pick dark; Check 2-switched-to-dark dark
   Pick light; Check 3-switched-back-to-light light
-  Pick dark; Start-Sleep 3; Quit; Check 4-closed-dark dark
+  Pick dark; Restart; Check 3b-clicked-restart-dark dark
+  if ((Get-Content "$data\settings.json" -Raw) -notmatch '"app_icon":\s*"dark"') { "FAIL restart lost the choice"; $script:fail++ }
+  Open; Start-Sleep 2; Shot 3c-settings-after-restart
+  Quit; Check 4-closed-dark dark
   Launch; Check 5-reopened-dark dark
   Pick light; Check 6-live-light light
   Quit; Check 7-closed-light light

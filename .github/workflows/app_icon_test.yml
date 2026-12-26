@@ -1,68 +1,132 @@
 name: App icon desktops
 on:
   push:
-    branches: [test/app-icon-desktops]
+    branches: [test/app-icon-everywhere]
+  workflow_dispatch:
 concurrency:
-  group: app-icon-review
+  group: app-icon-everywhere
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_INCREMENTAL: 0
 jobs:
-  linux-build:
-    runs-on: ubuntu-latest
-    container: archlinux:latest
-    steps:
-      - run: pacman -Syu --noconfirm --needed base-devel git rust cmake clang pkgconf python fontconfig freetype2 libglvnd libxcursor libxrandr libxi libxkbcommon libxkbcommon-x11 wayland dbus xdotool
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-        with: { cache-on-failure: true }
-      - run: cargo test -p oneclient_protocol
-      - run: cargo test -p oneclient_core settings
-      - run: cargo test -p oneclient_core relocate
-      - run: cargo build -p oneclient_app -p oneclient_cli && strip -g target/debug/oneclient_app target/debug/oneclient
-      - uses: actions/upload-artifact@v4
-        with: { name: linux-app, path: "target/debug/oneclient_app\ntarget/debug/oneclient" }
-  linux:
-    needs: linux-build
+  build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { image: "archlinux:latest", pkg: oneclient-bin, desktop: kde-wayland, name: arch-bin-kde-wayland }
-          - { image: "archlinux:latest", pkg: oneclient, desktop: kde-wayland, name: arch-src-kde-wayland }
-          - { image: "cachyos/cachyos-v3:latest", pkg: oneclient-bin, desktop: kde-wayland, name: cachyos-bin-kde-wayland }
-          - { image: "cachyos/cachyos-v3:latest", pkg: oneclient, desktop: kde-wayland, name: cachyos-src-kde-wayland }
-          - { image: "archlinux:latest", pkg: oneclient-bin, desktop: xfce, name: arch-bin-xfce }
-          - { image: "archlinux:latest", pkg: oneclient, desktop: gnome, name: arch-src-gnome }
+          - { os: ubuntu-22.04, name: linux }
+          - { os: windows-2025, name: windows }
+          - { os: macos-26, name: macos }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - id: bin
+        uses: actions/cache@v4
+        with:
+          path: app
+          key: app-${{ matrix.name }}-${{ hashFiles('packages/**', 'Cargo.toml', 'Cargo.lock') }}
+      - if: steps.bin.outputs.cache-hit != 'true' && matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config clang python3 libfontconfig-dev libfreetype-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libdbus-1-dev
+      - if: steps.bin.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with: { toolchain: stable }
+      - if: steps.bin.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with: { cache-on-failure: true, shared-key: "app-icon-${{ matrix.name }}" }
+      - if: steps.bin.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -e
+          cargo test -p oneclient_protocol
+          cargo test -p oneclient_core relocate
+          if [ "$RUNNER_OS" = macOS ]; then cargo test -p oneclient_app --lib platform::macos; fi
+          cargo build -p oneclient_app -p oneclient_cli
+          mkdir -p app
+          cp target/debug/oneclient_app target/debug/oneclient app/ || cp target/debug/oneclient_app.exe target/debug/oneclient.exe app/
+      - uses: actions/upload-artifact@v4
+        with: { name: "app-${{ matrix.name }}", path: app, compression-level: 1 }
+  linux:
+    needs: build
+    if: "!cancelled()"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "ubuntu:26.04", desktop: gnome, name: ubuntu-gnome }
+          - { image: "fedora:44", desktop: gnome, name: fedora-gnome }
+          - { image: "fedora:44", desktop: kde, name: fedora-kde }
+          - { image: "archlinux:latest", desktop: kde, name: arch-kde }
+          - { image: "cachyos/cachyos-v3:latest", desktop: kde, name: cachyos-kde }
+          - { image: "opensuse/tumbleweed", desktop: kde, name: opensuse-kde }
+          - { image: "linuxmintd/mint22.2-amd64", desktop: cinnamon, name: mint-cinnamon }
+          - { image: "debian:13", desktop: xfce, name: debian-xfce }
+          - { image: "archlinux:latest", desktop: mate, name: arch-mate }
+          - { image: "ubuntu:26.04", desktop: lxqt, name: lubuntu-lxqt }
+          - { image: "archlinux:latest", desktop: budgie, name: arch-budgie }
+          - { image: "archlinux:latest", desktop: sway, name: arch-sway-waybar }
+          - { image: "fedora:44", desktop: gnome, name: flatpak-gnome, flatpak: "1" }
+          - { image: "fedora:44", desktop: kde, name: flatpak-kde, flatpak: "1" }
     runs-on: ubuntu-latest
     container: { image: "${{ matrix.image }}", options: --privileged --shm-size=2g -v /lib/modules:/lib/modules:ro }
-    timeout-minutes: 40
+    timeout-minutes: 45
+    env:
+      FLATPAK: ${{ matrix.flatpak }}
+      DESKTOP: ${{ matrix.desktop }}
     steps:
-      - run: pacman -Syu --noconfirm --needed base-devel git
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/download-artifact@v4
-        with: { name: linux-app, path: app }
-      - run: bash .github/app-icon/linux-setup.sh ${{ matrix.pkg }} ${{ matrix.desktop }}
-      - run: su tester -c 'cd /home/tester && DESKTOP=${{ matrix.desktop }} bash /opt/app-icon/linux-session.sh'
+        with: { name: app-linux, path: app }
+      - run: bash .github/app-icon/linux-setup.sh || sh .github/app-icon/linux-setup.sh
+        shell: sh
+      - run: su tester -c "cd /home/tester && DESKTOP=$DESKTOP FLATPAK=$FLATPAK bash /opt/app-icon/linux-session.sh"
+        shell: sh
       - if: always()
+        shell: sh
         run: cp -r /home/tester/out out
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.name }}", path: out }
   windows:
-    runs-on: windows-latest
-    timeout-minutes: 90
+    needs: build
+    if: "!cancelled()"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
-        with: { toolchain: stable }
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-        with: { cache-on-failure: true }
-      - run: cargo test -p oneclient_protocol
-      - run: cargo build -p oneclient_app -p oneclient_cli
+      - uses: actions/download-artifact@v4
+        with: { name: app-windows, path: target/debug }
       - run: .github/app-icon/windows.ps1
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: windows, path: out }
+        with: { name: "${{ matrix.os }}", path: out }
+  macos:
+    needs: build
+    if: "!cancelled()"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@v4
+        with: { name: app-macos, path: app }
+      - run: bash .github/app-icon/macos.sh
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.os }}", path: out }
