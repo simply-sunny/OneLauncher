@@ -472,7 +472,6 @@ fn app_icon_row(current: AppIcon, dispatch: &Actions) -> impl IntoElement {
         Button::new()
             .secondary()
             .small()
-            .height(Size::px(44.))
             .on_press(|_| restart())
             .text(t("oneclient.common.restart"))
     });

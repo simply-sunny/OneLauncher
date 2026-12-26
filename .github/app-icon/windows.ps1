@@ -54,10 +54,12 @@ function Check($name, $want) {
   Start-Sleep 5
   Shot $name
   "== $name"
+  if ($name -match "running|switched|reopened|live|restarted|then-opened" -and (!$script:app -or $script:app.HasExited)) { "FAIL app is not running"; $script:fail++ }
   if ($script:app -and !$script:app.HasExited) {
     $script:app.Refresh(); $h = $script:app.MainWindowHandle; "window $h"
     foreach ($k in 0, 1) {
       $i = [W]::SendMessage($h, 0x7f, [IntPtr]$k, [IntPtr]::Zero)
+      if ($i -eq [IntPtr]::Zero -and $k -eq 1 -and $want -eq "light") { "icon1 unset, same as main"; continue }
       if ($i -eq [IntPtr]::Zero) { "FAIL no icon $k"; $script:fail++; continue }
       $ib = [System.Drawing.Icon]::FromHandle($i).ToBitmap(); $ib.Save("$out\$name-icon$k.png")
       $c = $ib.GetPixel([int]($ib.Width / 2), [int]($ib.Height * 0.12)); $got = if ($c.GetBrightness() -lt 0.5) { 'dark' } else { 'light' }
@@ -150,6 +152,7 @@ function Quit { if (!$script:app.HasExited) { $script:app.Kill(); $script:app.Wa
   $solo = "$env:TEMP\solo-cli"; New-Item -ItemType Directory -Force $solo | Out-Null; Copy-Item $cli $solo
   & "$solo\oneclient.exe" config set app_icon dark *> $out\cli-standalone.txt; "exit $LASTEXITCODE" >> $out\cli-standalone.txt; Get-Content $out\cli-standalone.txt
   if (!(Select-String -Quiet "exit 0" $out\cli-standalone.txt)) { "FAIL standalone cli"; $script:fail++ }
+  if (!(Select-String -Quiet "Applies the next time" $out\cli-standalone.txt)) { "FAIL no standalone hint"; $script:fail++ }
   Launch; Check 14-standalone-cli-then-opened dark
   Quit
 } *>&1 | Tee-Object $out\state.txt

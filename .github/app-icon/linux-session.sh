@@ -81,6 +81,7 @@ sleep 5
 check() {
   want=0; [ $2 = dark ] && want=21
   waitfor "[ \$(find $HOME/.local/share/icons -type l 2>/dev/null | wc -l) = $want ]" 15
+  [ -z "$(find $HOME/.local/share/icons -xtype l 2>/dev/null)" ] || { echo "FAIL: dangling icon link"; fail=1; }
   sleep 4; shot $1
   {
     echo "== $1"; grep app_icon $D/settings.json

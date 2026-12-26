@@ -18,6 +18,7 @@ jobs:
         with: { cache-on-failure: true }
       - run: cargo test -p oneclient_protocol
       - run: cargo test -p oneclient_core settings
+      - run: cargo test -p oneclient_core relocate
       - run: cargo build -p oneclient_app -p oneclient_cli && strip -g target/debug/oneclient_app target/debug/oneclient
       - uses: actions/upload-artifact@v4
         with: { name: linux-app, path: "target/debug/oneclient_app\ntarget/debug/oneclient" }
