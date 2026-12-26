@@ -143,11 +143,20 @@ pub fn apply_app_icon(icon: AppIcon) {
             if let Ok(Err(err)) = installed.await {
                 tracing::warn!("could not update the installed app icon: {err:#}");
             }
-            drop(platform.post_callback(|ctx: &mut RendererContext| {
-                for window in ctx.windows.values() {
-                    set_current_window_icon(window.window());
-                }
-            }));
+            let set_window_icons = || {
+                drop(platform.post_callback(|ctx: &mut RendererContext| {
+                    for window in ctx.windows.values() {
+                        set_current_window_icon(window.window());
+                    }
+                }));
+            };
+            set_window_icons();
+            #[cfg(target_os = "linux")]
+            {
+                const GTK_ICON_RESCAN: std::time::Duration = std::time::Duration::from_secs(6);
+                tokio::time::sleep(GTK_ICON_RESCAN).await;
+                set_window_icons();
+            }
         });
     }
 }
