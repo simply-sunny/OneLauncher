@@ -9,7 +9,8 @@ use windows::Win32::System::Com::{
     CoUninitialize, IPersistFile, STGM_READWRITE,
 };
 use windows::Win32::UI::Shell::{
-    IShellLinkW, SHCNE_ASSOCCHANGED, SHCNE_UPDATEITEM, SHCNF_IDLIST, SHCNF_PATHW, SHChangeNotify, ShellLink,
+    IShellLinkW, SHCNE_ASSOCCHANGED, SHCNE_UPDATEITEM, SHCNF_IDLIST, SHCNF_PATHW, SHChangeNotify,
+    ShellLink,
 };
 use windows::core::{HSTRING, Interface, PCWSTR};
 
