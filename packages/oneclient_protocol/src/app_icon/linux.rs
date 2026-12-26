@@ -33,13 +33,16 @@ pub fn apply(png: Option<&[u8]>, dir: &Path, _launcher: Option<&Path>) -> Result
 }
 
 pub fn needs_restart() -> bool {
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        return true;
+    }
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let plasma_6 = std::env::var("KDE_SESSION_VERSION").is_ok_and(|version| version == "6");
-    let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
+    let x11 = std::env::var_os("WAYLAND_DISPLAY").is_none();
     !desktop.split(':').any(|desktop| match desktop {
-        "XFCE" | "MATE" | "LXQt" => true,
-        "GNOME" | "Budgie" => !sandboxed,
-        "KDE" => plasma_6 && !sandboxed,
+        "GNOME" | "Budgie" => true,
+        "KDE" => plasma_6,
+        "XFCE" | "X-Cinnamon" | "MATE" | "LXQt" => x11,
         _ => false,
     })
 }
